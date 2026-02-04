@@ -1,131 +1,112 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { clientService } from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "./useAuth";
-import { useToast } from "./use-toast";
-
-export interface OrderItem {
-  id: string;
-  product_id: string;
-  quantity: number;
-  price: number;
-  selected_size?: string;
-  selected_color?: string;
-  products: {
-    name: string;
-    image: string;
-    shops: {
-      name: string;
-    };
-  };
-}
 
 export interface Order {
   id: string;
   user_id: string;
+  total: number;
   status: string;
-  total_amount: number;
+  shipping_address: string;
   created_at: string;
   updated_at: string;
-  shipping_address?: any;
-  order_items: OrderItem[];
+  items: Array<{
+    id: string;
+    order_id: string;
+    product_id: string;
+    quantity: number;
+    price: number;
+    product: {
+      id: string;
+      name: string;
+      image: string;
+    };
+  }>;
 }
 
 export const useOrders = () => {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
 
   return useQuery({
     queryKey: ["orders", user?.id],
     queryFn: async () => {
-      if (!user) throw new Error("User not authenticated");
-
-      const { data, error } = await supabase
-        .from("orders")
-        .select(`
-          *,
-          order_items (
-            *,
-            products (
-              name,
-              image,
-              shops (
-                name
-              )
-            )
-          )
-        `)
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-      return data as Order[];
+      const data = await clientService.getOrders();
+      return data || [];
     },
-    enabled: !!user,
+    enabled: isAuthenticated,
   });
 };
 
-export const useCreateOrder = () => {
-  const { user } = useAuth();
-  const { toast } = useToast();
+export const useOrder = (orderId: string) => {
+  const { isAuthenticated } = useAuth();
+
+  return useQuery({
+    queryKey: ["order", orderId],
+    queryFn: async () => {
+      const data = await clientService.getOrder(orderId);
+      return data as Order;
+    },
+    enabled: isAuthenticated && !!orderId,
+  });
+};
+
+export const useCheckout = () => {
   const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const { isAuthenticated } = useAuth();
 
   return useMutation({
-    mutationFn: async (orderData: { 
-      total_amount: number; 
-      shipping_address?: any;
-      items: Array<{
-        product_id: string;
-        quantity: number;
-        price: number;
-        selected_size?: string;
-        selected_color?: string;
-      }>;
-    }) => {
-      if (!user) throw new Error("User not authenticated");
+    mutationFn: async (shipping_address: string) => {
+      if (!isAuthenticated) {
+        throw new Error("Vous devez être connecté");
+      }
 
-      // Create the order
-      const { data: order, error: orderError } = await supabase
-        .from("orders")
-        .insert({
-          user_id: user.id,
-          total_amount: orderData.total_amount,
-          shipping_address: orderData.shipping_address,
-        })
-        .select()
-        .single();
-
-      if (orderError) throw orderError;
-
-      // Create order items
-      const orderItems = orderData.items.map(item => ({
-        order_id: order.id,
-        product_id: item.product_id,
-        quantity: item.quantity,
-        price: item.price,
-        selected_size: item.selected_size,
-        selected_color: item.selected_color,
-      }));
-
-      const { error: itemsError } = await supabase
-        .from("order_items")
-        .insert(orderItems);
-
-      if (itemsError) throw itemsError;
-
-      return order;
+      const data = await clientService.checkout(shipping_address);
+      return data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["cart"] });
       toast({
         title: "Commande créée",
         description: "Votre commande a été créée avec succès.",
       });
     },
-    onError: (error) => {
+    onError: (error: any) => {
       toast({
         title: "Erreur",
-        description: "Impossible de créer la commande.",
+        description: error.response?.data?.message || "Impossible de créer la commande.",
         variant: "destructive",
       });
+      console.error("Error creating order:", error);
+    },
+  });
+};
+
+export const useCancelOrder = () => {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: async (orderId: string) => {
+      const data = await clientService.cancelOrder(orderId);
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      toast({
+        title: "Commande annulée",
+        description: "Votre commande a été annulée.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Erreur",
+        description: error.response?.data?.message || "Impossible d'annuler la commande.",
+        variant: "destructive",
+      });
+      console.error("Error canceling order:", error);
     },
   });
 };
