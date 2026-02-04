@@ -116,10 +116,10 @@ export const Auth = () => {
               <TabsContent value="signup">
                 <form onSubmit={handleSignUp} className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="signup-name">Nom d'affichage</Label>
+                    <Label htmlFor="signup-name">Nom</Label>
                     <Input
                         id="signup-name"
-                        name="displayName"
+                        name="name"
                         type="text"
                         placeholder="Votre nom"
                         required
@@ -143,7 +143,7 @@ export const Auth = () => {
                           name="password"
                           type={showPassword ? "text" : "password"}
                           placeholder="••••••••"
-                          minLength={6}
+                          minLength={8}
                           required
                       />
                       <Button
@@ -156,6 +156,17 @@ export const Auth = () => {
                         {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </Button>
                     </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="signup-password-confirmation">Confirmer le mot de passe</Label>
+                    <Input
+                        id="signup-password-confirmation"
+                        name="password_confirmation"
+                        type="password"
+                        placeholder="••••••••"
+                        minLength={8}
+                        required
+                    />
                   </div>
                   <Button type="submit" className="w-full" disabled={isLoading}>
                     {isLoading ? "Inscription..." : "S'inscrire"}
