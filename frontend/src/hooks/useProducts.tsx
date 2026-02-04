@@ -1,6 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
-import { useToast } from "@/hooks/use-toast";
+import { useQuery } from "@tanstack/react-query";
+import { visitorService } from "@/lib/api";
 
 export interface Product {
   id: string;
@@ -21,32 +20,12 @@ export interface Product {
   updated_at: string;
 }
 
-export const useProducts = (searchQuery?: string) => {
+export const useProducts = (page = 1) => {
   return useQuery({
-    queryKey: ["products", searchQuery],
+    queryKey: ["products", page],
     queryFn: async () => {
-      let query = supabase
-        .from("products")
-        .select(`
-          *,
-          shops:shop_id (
-            id,
-            name
-          )
-        `);
-
-      if (searchQuery) {
-        query = query.ilike("name", `%${searchQuery}%`);
-      }
-
-      const { data, error } = await query.order("created_at", { ascending: false });
-
-      if (error) throw error;
-
-      return data.map((product: any) => ({
-        ...product,
-        shop: product.shops
-      })) as Product[];
+      const response = await visitorService.getProducts(page);
+      return response;
     },
   });
 };
@@ -55,67 +34,9 @@ export const useProduct = (id: string) => {
   return useQuery({
     queryKey: ["product", id],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("products")
-        .select(`
-          *,
-          shops:shop_id (
-            id,
-            name,
-            description,
-            rating
-          )
-        `)
-        .eq("id", id)
-        .single();
-
-      if (error) throw error;
-
-      return {
-        ...data,
-        shop: data.shops
-      } as Product & {
-        shop: {
-          id: string;
-          name: string;
-          description: string | null;
-          rating: number | null;
-        };
-      };
+      const data = await visitorService.getProduct(id);
+      return data as Product;
     },
     enabled: !!id,
-  });
-};
-
-export const useCreateProduct = () => {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-
-  return useMutation({
-    mutationFn: async (productData: Omit<Product, "id" | "created_at" | "updated_at">) => {
-      const { data, error } = await supabase
-        .from("products")
-        .insert([productData])
-        .select()
-        .single();
-
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["products"] });
-      toast({
-        title: "Produit créé",
-        description: "Le produit a été ajouté avec succès.",
-      });
-    },
-    onError: (error) => {
-      toast({
-        title: "Erreur",
-        description: "Impossible de créer le produit.",
-        variant: "destructive",
-      });
-      console.error("Error creating product:", error);
-    },
   });
 };
